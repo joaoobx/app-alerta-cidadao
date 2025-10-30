@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alerta Cidadão 6.9.1</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <!-- Leaflet.heat for Heatmap -->
+    <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+    
+    <!-- Chart.js para Gráficos -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #888; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+        /* Leaflet map height */
+        #map { height: 100%; width: 100%; background-color: #e2e8f0; }
+        .leaflet-div-icon { background: transparent !important; border: none !important; }
+        .spinner, .ai-spinner {
+            border: 4px solid rgba(0, 0, 0, .1);
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            animation: spin 1s ease infinite;
+        }
+        .spinner { border-left-color: #fff; }
+        .ai-spinner { border-left-color: #4f46e5; width: 48px; height: 48px; }
+
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        #ai-content h1 { font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem; color: #1f2937; }
+        #ai-content h2 { font-size: 1.1rem; font-weight: 600; margin-top: 1rem; margin-bottom: 0.5rem; color: #374151; }
+        #ai-content ul { list-style-type: disc; margin-left: 1.5rem; }
+        #ai-content li { margin-bottom: 0.25rem; }
+        #ai-content strong { font-weight: 600; }
+    </style>
+</head>
+<body class="bg-gray-100 antialiased overflow-hidden">
+    
+    <!-- Overlay para o menu móvel -->
+    <div id="mobile-overlay" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[1050] md:hidden"></div>
+
+    <!-- Container Principal da Aplicação -->
+    <div id="app-container" class="w-full h-screen flex flex-col md:flex-row overflow-hidden">
+        
+        <!-- Painel Lateral (adaptado para móvel e desktop) -->
+        <aside id="sidebar" class="fixed md:relative h-full w-80 max-w-[80vw] md:w-1/3 lg:w-1/4 flex flex-col bg-white shadow-lg z-[1100] transform -translate-x-full md:translate-x-0 transition-transform duration-300 ease-in-out">
+            <header class="p-4 border-b bg-slate-800 text-white flex justify-between items-center">
+                <div>
+                    <h1 class="text-xl font-bold">Alerta Cidadão</h1>
+                    <p id="location-name" class="text-sm text-slate-300">A carregar localização...</p>
+                </div>
+                <div class="flex items-center gap-1 relative">
+                    <div class="hidden md:flex items-center gap-1">
+                        <button id="dashboard-btn" class="p-2 rounded-full text-slate-300 hover:bg-slate-700 hover:text-white transition-colors">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0h6m6 0v-6a2 2 0 00-2-2h-2a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2z"></path></svg>
+                        </button>
+                        <button id="menu-btn" class="p-2 rounded-full text-slate-300 hover:bg-slate-700 hover:text-white transition-colors">
+                            <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z"></path></svg>
+                        </button>
+                    </div>
+                    <button id="close-sidebar-btn" class="p-2 rounded-full text-slate-300 hover:bg-slate-700 hover:text-white transition-colors md:hidden">
+                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </button>
+                    <!-- Menu Dropdown -->
+                    <div id="dropdown-menu" class="hidden absolute top-full right-0 mt-2 w-48 bg-white rounded-md shadow-lg z-[1200] ring-1 ring-black ring-opacity-5">
+                        <div class="py-1">
+                            <button id="manual-btn" class="text-left w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-3">
+                                <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+                                <span>Manual de Utilização</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Central de Ações e Filtros -->
+            <div class="p-3 border-b space-y-4">
+                <!-- Visualização -->
+                <div>
+                    <label class="text-sm font-semibold text-gray-700">Visualização do Mapa</label>
+                    <div class="mt-1 flex rounded-lg bg-gray-100 p-1 text-sm w-full">
+                        <button id="view-markers-btn" class="w-1/2 px-3 py-1.5 rounded-md bg-blue-600 text-white flex items-center justify-center gap-2 transition-all duration-200">
+                            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M9.69 18.933l.003.001C9.89 19.02 10 19 10 19s.11.02.308-.066l.002-.001.006-.003.018-.008a5.741 5.741 0 00.281-.14c.186-.1.42-.25.692-.455.272-.204.57-.45.839-.748.27-.3.51-.634.69-1.003.18-.37.288-.77.288-1.196V10c0-1.105-.895-2-2-2a2 2 0 00-2 2v1.732a2 2 0 01-.288 1.196.75.75 0 00-.288-.001c-.062-.016-.123-.034-.184-.054a4.5 4.5 0 01-.4-.107.75.75 0 00-.916.484 4.502 4.502 0 00-4.04 4.04.75.75 0 00.485.916c.06.02.121.038.183.054.062.016.124.033.186.05a2 2 0 011.196.288c.37.18.704.42 1.003.69.298.27.545.57.748.84.205.27.35.504.455.69a5.741 5.741 0 00.14.282l.008.018.003.006z" clip-rule="evenodd" /></svg>
+                            <span>Marcadores</span>
+                        </button>
+                        <button id="view-heatmap-btn" class="w-1/2 px-3 py-1.5 rounded-md text-gray-600 hover:bg-gray-200 flex items-center justify-center gap-2 transition-all duration-200">
+                             <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M5.22,7.34C5.59,6.56 6.5,6 7,5.5C7.5,5 7.89,3.58 8.44,3.12C9.06,2.61 10,2 11,2c1.07,0 2.12,0.61 2.65,1.25c1.13,1.34 0.35,3.75 -0.45,5.17c-0.81,1.43 -2,2.58 -2.2,4.58c-0.03,0.32 -0.32,0.56 -0.66,0.56c-0.34,0 -0.63,-0.24 -0.66,-0.56c-0.2,-2 -1.39,-3.15 -2.2,-4.58c-0.8,-1.42 -1.58,-3.83 -0.45,-5.17Z"/></svg>
+                             <span>Calor</span>
+                        </button>
+                    </div>
+                </div>
+                 <!-- Ação Principal (Desktop) -->
+                <div class="pt-3 border-t hidden md:block">
+                    <button id="add-report-btn" class="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center shadow-md hover:shadow-lg">
+                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        Reportar Ocorrência
+                    </button>
+                </div>
+                <!-- Filtros de Categoria -->
+                <div>
+                    <label class="text-sm font-semibold text-gray-700">Filtrar por Categoria</label>
+                    <div id="filters-container" class="flex flex-wrap gap-2 pt-2">
+                       <!-- Botões de filtro serão inseridos aqui -->
+                    </div>
+                </div>
+            </div>
+            
+            <div id="reports-list-container" class="flex-grow overflow-y-auto p-2">
+                <!-- A lista de ocorrências será inserida aqui pelo JavaScript -->
+            </div>
+            
+        </aside>
+        
+        <!-- Mapa -->
+        <main class="w-full h-full md:w-2/3 lg:w-3/4 relative">
+             <div id="mobile-header" class="md:hidden absolute top-0 left-0 right-0 z-[1001] p-2 bg-white/70 backdrop-blur-sm shadow-md flex justify-between items-center">
+                 <button id="mobile-menu-btn" class="p-2 text-gray-700">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                </button>
+                <h1 class="text-lg font-bold text-gray-800">Alerta Cidadão</h1>
+                <div class="flex items-center gap-2">
+                    <button id="mobile-report-btn" class="p-2 bg-blue-600 text-white rounded-full shadow">
+                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+                    </button>
+                    <button id="mobile-dashboard-btn" class="p-2 text-gray-700">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0h6m6 0v-6a2 2 0 00-2-2h-2a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2z"></path></svg>
+                    </button>
+                    <button id="mobile-menu-options-btn" class="p-2 text-gray-700 relative">
+                        <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z"></path></svg>
+                    </button>
+                </div>
+             </div>
+            <div id="map"></div>
+        </main>
+    </div>
+
+    <!-- Modais e Overlays -->
+
+    <!-- Modal de Boas-Vindas (Onboarding) -->
+    <div id="welcome-modal" class="hidden fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[2000] p-4">
+        <div class="bg-white rounded-lg shadow-2xl w-full max-w-md text-center p-6">
+             <div class="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-blue-100 text-blue-600">
+                <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            </div>
+            <h3 class="text-xl leading-6 font-bold text-gray-900 mt-5">Bem-vindo ao Alerta Cidadão!</h3>
+            <div class="mt-3">
+                <p class="text-gray-600">Este é um espaço para fortalecer a nossa comunidade. Juntos, podemos mapear e analisar os problemas do nosso bairro.</p>
+                <div class="mt-4 bg-yellow-50 border border-yellow-200 text-yellow-800 text-sm rounded-lg p-3 flex items-start gap-3">
+                     <svg class="w-8 h-8 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                     <span>Para garantir a precisão dos dados, a função de <strong>reportar uma ocorrência</strong> só funciona se partilhar a sua localização no momento do registo.</span>
+                </div>
+            </div>
+            <div class="mt-6">
+                <button type="button" id="close-welcome-btn" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700">Entendi, começar a usar!</button>
+            </div>
+        </div>
+    </div>
+
+
+     <!-- Modal: Análise da IA -->
+    <div id="ai-analysis-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[2100] p-4">
+        <div class="bg-white rounded-lg shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+            <div class="p-6 border-b">
+                <div class="flex justify-between items-start">
+                    <h2 class="text-2xl font-bold text-gray-800 flex items-center gap-2">✨ Análise da IA</h2>
+                    <button id="close-ai-modal-btn" class="text-gray-400 hover:text-gray-600 text-3xl leading-none">&times;</button>
+                </div>
+            </div>
+            <div id="ai-content" class="p-6 overflow-y-auto space-y-4 text-gray-700">
+                <!-- Conteúdo da IA será inserido aqui -->
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal: Manual de Utilização -->
+    <div id="manual-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[2000] p-4">
+        <div class="bg-white rounded-lg shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+            <div class="p-6 border-b">
+                <div class="flex justify-between items-start">
+                    <h2 class="text-2xl font-bold text-gray-800">Manual de Utilização</h2>
+                    <button id="close-manual-btn" class="text-gray-400 hover:text-gray-600 text-3xl leading-none">&times;</button>
+                </div>
+            </div>
+            <div class="p-6 overflow-y-auto space-y-6 text-gray-600">
+                <div>
+                    <h3 class="text-lg font-semibold text-gray-800 mb-2">1. Bem-vindo ao Alerta Cidadão!</h3>
+                    <p>Esta aplicação é uma ferramenta para fortalecer a nossa comunidade. Aqui, pode visualizar, analisar e reportar problemas locais para que todos fiquem informados sobre o que acontece no bairro.</p>
+                </div>
+                <div>
+                    <h3 class="text-lg font-semibold text-gray-800 mb-2">2. A Interface Principal</h3>
+                    <ul class="list-disc list-inside space-y-1">
+                        <li><strong>Painel Lateral (Esquerda):</strong> É o seu centro de controlo. Aqui pode ver a lista de ocorrências, filtrá-las e aceder a todas as funcionalidades.</li>
+                        <li><strong>Mapa (Direita):</strong> Mostra a localização exata de cada ocorrência reportada na sua área.</li>
+                    </ul>
+                </div>
+                <div>
+                    <h3 class="text-lg font-semibold text-gray-800 mb-2">3. Reportar uma Nova Ocorrência</h3>
+                     <p class="mb-2">Para garantir a precisão dos dados, só pode reportar um problema se estiver no local. O processo é simples:</p>
+                    <ol class="list-decimal list-inside space-y-2">
+                        <li>Clique no botão azul <strong>"Reportar Ocorrência"</strong> no final do painel lateral.</li>
+                        <li>Um aviso irá pedir a sua permissão para aceder à localização. Clique em <strong>"Permitir"</strong>.</li>
+                        <li>Preencha o formulário selecionando a <strong>Categoria</strong>, adicionando uma <strong>Descrição</strong> e, se possível, uma <strong>Foto</strong>.</li>
+                        <li>Clique em <strong>"Enviar"</strong>. A sua ocorrência aparecerá imediatamente na lista e no mapa!</li>
+                    </ol>
+                </div>
+                 <div>
+                    <h3 class="text-lg font-semibold text-gray-800 mb-2">4. Analisar os Dados</h3>
+                    <p>O Alerta Cidadão é mais do que uma lista, é uma ferramenta de análise. Explore os dados de duas formas:</p>
+                    <ul class="list-disc list-inside space-y-2">
+                       <li><strong>Dashboard de Estatísticas (ícone de gráfico <span class="inline-block w-4 h-4">📊</span>):</strong> Clique neste ícone no cabeçalho para ver gráficos sobre as categorias mais comuns e a tendência de ocorrências ao longo do tempo.</li>
+                       <li><strong>Mapa de Calor (ícone de fogo <span class="inline-block w-4 h-4">🔥</span>):</strong> Na "Central de Visualização", mude de "Marcadores" para "Calor" para ver as "zonas quentes" onde os problemas se concentram. Use os filtros de categoria para analisar problemas específicos!</li>
+                    </ul>
+                </div>
+                <div>
+                    <h3 class="text-lg font-semibold text-gray-800 mb-2">5. Interagir com as Ocorrências</h3>
+                    <ul class="list-disc list-inside space-y-1">
+                        <li><strong>Ver Detalhes:</strong> Clique em qualquer ocorrência na lista ou num marcador no mapa para ver todos os detalhes, incluindo a foto.</li>
+                        <li><strong>Apoiar uma Ocorrência:</strong> Se vir um problema que já foi reportado, abra os detalhes e clique em <strong>"Apoiar Ocorrência"</strong>. Isto aumenta a relevância do problema e ajuda a destacar a sua importância.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal: Dashboard de Estatísticas -->
+    <div id="dashboard-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[2000] p-4">
+        <div class="bg-white rounded-lg shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col">
+            <div class="p-6 border-b">
+                <div class="flex justify-between items-start">
+                    <h2 class="text-2xl font-bold text-gray-800">Dashboard de Análise</h2>
+                    <button id="close-dashboard-btn" class="text-gray-400 hover:text-gray-600 text-3xl leading-none">&times;</button>
+                </div>
+            </div>
+            <div class="p-6 overflow-y-auto">
+                <div id="dashboard-content" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-700 mb-2">Ocorrências por Categoria</h3>
+                        <div class="bg-gray-50 p-4 rounded-lg">
+                            <canvas id="categoryChart"></canvas>
+                        </div>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-semibold text-gray-700 mb-2">Tendência (Últimos 30 dias)</h3>
+                         <div class="bg-gray-50 p-4 rounded-lg">
+                            <canvas id="trendChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <!-- Botão de Análise com IA -->
+                <div class="mt-8 border-t pt-6">
+                     <button id="analyze-with-ai-btn" class="w-full bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-indigo-700 transition-colors flex items-center justify-center shadow-md hover:shadow-lg">
+                        <svg class="w-5 h-5 mr-2" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                            <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                        </svg>
+                        <span>Analisar Bairro com IA</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Permissão de Localização -->
+    <div id="location-permission-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[2000] p-4">
+        <div class="bg-white rounded-lg shadow-2xl w-full max-w-sm text-center p-6">
+            <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-yellow-100">
+                <svg class="h-6 w-6 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+            </div>
+            <h3 class="text-lg leading-6 font-medium text-gray-900 mt-4">Acesso à Localização</h3>
+            <div class="mt-2">
+                <p class="text-sm text-gray-500">Para garantir a precisão dos alertas, precisamos da sua localização exata. Permite que o Alerta Cidadão aceda à sua localização?</p>
+            </div>
+            <div class="mt-5 sm:mt-6 flex justify-center gap-3">
+                <button type="button" id="cancel-location-btn" class="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50">Cancelar</button>
+                <button type="button" id="confirm-location-btn" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700">Permitir</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Adicionar Nova Ocorrência -->
+    <div id="report-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[2000] p-4">
+        <div class="bg-white rounded-lg shadow-2xl w-full max-w-md max-h-full overflow-y-auto">
+            <div class="p-6">
+                <div class="flex justify-between items-start">
+                    <h2 class="text-2xl font-bold text-gray-800">Nova Ocorrência</h2>
+                    <button id="close-modal-btn" class="text-gray-400 hover:text-gray-600 text-3xl leading-none">&times;</button>
+                </div>
+                <form id="report-form" class="mt-4 space-y-4">
+                    <div>
+                        <label for="category" class="block text-sm font-medium text-gray-700">Categoria</label>
+                        <select id="category" name="category" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md" required>
+                            <option value="" disabled selected>Selecione um tipo</option>
+                            <optgroup label="Segurança">
+                                <option value="assalto">Assalto / Atividade Suspeita</option>
+                            </optgroup>
+                            <optgroup label="Infraestrutura">
+                                <option value="iluminacao">Iluminação Pública</option>
+                                <option value="buraco_via">Buraco na Via</option>
+                                <option value="sinalizacao">Sinalização Defeituosa</option>
+                                <option value="vazamento">Vazamento de Água / Esgoto</option>
+                                <option value="lixo">Lixo Acumulado</option>
+                            </optgroup>
+                            <optgroup label="Qualidade de Vida e Saúde">
+                                <option value="som_alto">Perturbação / Som Alto</option>
+                                <option value="foco_dengue">Foco de Dengue</option>
+                                <option value="animal_risco">Animal Abandonado / em Risco</option>
+                                <option value="arvore_risco">Árvore em Risco / Poda</option>
+                            </optgroup>
+                             <optgroup label="Inclusão">
+                                <option value="acessibilidade">Falta de Acessibilidade</option>
+                            </optgroup>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="description" class="block text-sm font-medium text-gray-700">Descrição</label>
+                        <textarea id="description" name="description" rows="3" class="mt-1 block w-full shadow-sm sm:text-sm border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500" placeholder="Descreva o problema em detalhes..." required></textarea>
+                    </div>
+                    <div>
+                        <label for="photo" class="block text-sm font-medium text-gray-700">Foto (Opcional)</label>
+                        <input type="file" id="photo" name="photo" accept="image/*" class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                        <img id="photo-preview" class="hidden mt-2 rounded-md max-h-40 w-auto" alt="Pré-visualização da foto"/>
+                    </div>
+                    <div class="pt-4 flex justify-end space-x-3">
+                        <button type="button" id="cancel-modal-btn" class="bg-gray-200 text-gray-700 font-medium py-2 px-4 rounded-lg hover:bg-gray-300">Cancelar</button>
+                        <button type="submit" id="submit-report-btn" class="bg-blue-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-blue-700 flex items-center justify-center w-36">
+                            <span id="submit-btn-text">Enviar</span>
+                            <div id="submit-spinner" class="hidden spinner"></div>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal: Detalhes da Ocorrência -->
+    <div id="details-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[2000] p-4">
+        <div class="bg-white rounded-lg shadow-2xl w-full max-w-md max-h-full overflow-y-auto">
+            <div id="details-content" class="p-6">
+                <!-- Conteúdo dos detalhes será inserido aqui -->
+            </div>
+        </div>
+    </div>
+    
+    <!-- Loading Spinner (Inicial) -->
+    <div id="loading-overlay" class="fixed inset-0 bg-white flex flex-col items-center justify-center z-[3000]">
+        <div class="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+        <p class="mt-4 text-lg font-medium text-gray-700">A iniciar Alerta Cidadão...</p>
+    </div>
+    
+    <!-- Custom Message Box -->
+    <div id="message-box" class="hidden fixed top-5 right-5 text-white py-3 px-5 rounded-lg shadow-lg z-[3001]">
+        <p id="message-text"></p>
+    </div>
+    
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot, query, doc, getDoc, updateDoc, increment } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+
+        // --- CONFIGURAÇÃO ---
+        // Configuração do SDK
+	// Your web app's Firebase configuration
+	// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+	const firebaseConfig = {
+	  apiKey: "AIzaSyBcldbbZHiPRMxYOTZnanc6DOQAcrB09UY",
+	  authDomain: "app-alerta-cidadao.firebaseapp.com",
+	  projectId: "app-alerta-cidadao",
+	  storageBucket: "app-alerta-cidadao.firebasestorage.app",
+	  messagingSenderId: "22664899315",
+	  appId: "1:22664899315:web:7e77d0a5fdd19ffbeea586",
+ 	 measurementId: "G-Z61TGESTGL"
+	};
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const storage = getStorage(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'alerta-cidadao-sorocaba';
+        const reportsCollectionPath = `/artifacts/${appId}/public/data/reports`;
+        const reportsCollection = collection(db, reportsCollectionPath);
+        const DEFAULT_COORDS = [-23.5042, -47.4582]; // Coordenadas de Sorocaba
+
+        const CATEGORIES = {
+            assalto: { label: 'Assalto / Suspeita', color: '#9f1239', icon: '<svg class="w-full h-full" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 1.001a11.956 11.956 0 00-8.32 3.682l-.001.002-.002.002-.002.003a1 1 0 00.868 1.614l.003-.001.001-.001.002-.002.001-.002A9.956 9.956 0 0110 3.001a9.956 9.956 0 017.453 3.3l.001.002.002.002.001.001.003.001a1 1 0 00.868-1.614l-.002-.003-.002-.002-.001-.002-.001-.001A11.956 11.956 0 0010 1.001zM10 18.001a11.956 11.956 0 008.32-3.682l.001-.002.002-.002.002-.003a1 1 0 00-.868-1.614l-.003.001-.001.001-.002.002-.001.002a9.956 9.956 0 01-14.906 0l-.001-.002-.002-.002-.001-.001-.003-.001a1 1 0 00-.868 1.614l.002.003.002.002.001.002.001.001A11.956 11.956 0 0010 18.001zM8.293 6.293a1 1 0 011.414 0L12 8.586l2.293-2.293a1 1 0 111.414 1.414L13.414 10l2.293 2.293a1 1 0 01-1.414 1.414L12 11.414l-2.293 2.293a1 1 0 01-1.414-1.414L10.586 10 8.293 7.707a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>' },
+            iluminacao: { label: 'Iluminação', color: '#f59e0b', icon: '<svg class="w-full h-full" fill="currentColor" viewBox="0 0 20 20"><path d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm-.464 4.95a1 1 0 01-1.414-1.414l.707-.707a1 1 0 111.414 1.414l-.707.707zM3 11a1 1 0 100-2H2a1 1 0 100 2h1z"></path></svg>' },
+            buraco_via: { label: 'Buraco na Via', color: '#78716c', icon: '<svg class="w-full h-full" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM7 9a1 1 0 000 2h6a1 1 0 100-2H7z" clip-rule="evenodd"></path></svg>' },
+            sinalizacao: { label: 'Sinalização', color: '#16a34a', icon: '<svg class="w-full h-full" fill="currentColor" viewBox="0 0 20 20"><path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"></path></svg>' },
+            vazamento: { label: 'Vazamento', color: '#2563eb', icon: '<svg class="w-full h-full" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-13a1 1 0 10-2 0v4.768a2 2 0 00.5 1.414l2 2a1 1 0 001.414-1.414L11 9.586V5z" clip-rule="evenodd"></path></svg>' },
+            lixo: { label: 'Lixo Acumulado', color: '#10b981', icon: '<svg class="w-full h-full" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd"></path></svg>' },
+            som_alto: { label: 'Som Alto', color: '#7e22ce', icon: '<svg class="w-full h-full" fill="currentColor" viewBox="0 0 20 20"><path d="M10 1.158l-8 5.333V18a1 1 0 001 1h3.5a1 1 0 001-1v-2.414a.5.5 0 01.146-.354l1.354-1.353a.5.5 0 01.708 0l1.353 1.353a.5.5 0 01.147.354V17a1 1 0 001 1H17a1 1 0 001-1V6.491l-8-5.333zM12 14a.5.5 0 01-.5.5h-3a.5.5 0 010-1h3a.5.5 0 01.5.5z"></path></svg>' },
+            foco_dengue: { label: 'Foco de Dengue', color: '#f97316', icon: '<svg class="w-full h-full" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM7 9H5v2h2V9zm8 0h-2v2h2V9zM9 9h2v2H9V9zm4 0h2v2h-2V9z" clip-rule="evenodd"></path></svg>' },
+            animal_risco: { label: 'Animal em Risco', color: '#7c2d12', icon: '<svg class="w-full h-full" fill="currentColor" viewBox="0 0 20 20"><path d="M10 3.5a1.5 1.5 0 013 0V4a1 1 0 001 1h1a1 1 0 011 1v.5a.5.5 0 00.5.5 1.5 1.5 0 010 3 .5.5 0 00-.5.5V12a1 1 0 01-1 1h-1a1 1 0 00-1-1v-.5a1.5 1.5 0 01-3 0V10a1 1 0 00-1-1H7a1 1 0 01-1-1v-.5a.5.5 0 00-.5-.5 1.5 1.5 0 010-3 .5.5 0 00.5-.5V5a1 1 0 011-1h1a1 1 0 001-1v-.5z"></path></svg>' },
+            arvore_risco: { label: 'Árvore em Risco', color: '#15803d', icon: '<svg class="w-full h-full" fill="currentColor" viewBox="0 0 20 20"><path d="M17.414 2.586a2 2 0 00-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 000-2.828z"></path><path fill-rule="evenodd" d="M2 6a2 2 0 012-2h4a1 1 0 010 2H4v10h10v-4a1 1 0 112 0v4a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" clip-rule="evenodd"></path></svg>' },
+            acessibilidade: { label: 'Acessibilidade', color: '#4338ca', icon: '<svg class="w-full h-full" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg>' }
+        };
+
+        // --- ESTADO DA APLICAÇÃO ---
+        const appState = {
+            map: null,
+            currentUser: null,
+            currentMarkers: {},
+            activeFilter: 'all',
+            pendingReportLocation: null,
+            allReportsData: [],
+            categoryChartInstance: null,
+            trendChartInstance: null,
+            heatmapLayer: null,
+            currentViewMode: 'markers',
+            reportsListenerUnsubscribe: null,
+            isPlatformInitialized: false
+        };
+
+        // --- ELEMENTOS DO DOM ---
+        const dom = {
+            reportModal: document.getElementById('report-modal'),
+            detailsModal: document.getElementById('details-modal'),
+            dashboardModal: document.getElementById('dashboard-modal'),
+            manualModal: document.getElementById('manual-modal'),
+            aiAnalysisModal: document.getElementById('ai-analysis-modal'),
+            welcomeModal: document.getElementById('welcome-modal'),
+            loadingOverlay: document.getElementById('loading-overlay'),
+            locationPermissionModal: document.getElementById('location-permission-modal'),
+            reportsListContainer: document.getElementById('reports-list-container'),
+            locationName: document.getElementById('location-name'),
+            filtersContainer: document.getElementById('filters-container'),
+            viewMarkersBtn: document.getElementById('view-markers-btn'),
+            viewHeatmapBtn: document.getElementById('view-heatmap-btn'),
+            menuBtn: document.getElementById('menu-btn'),
+            dropdownMenu: document.getElementById('dropdown-menu'),
+            mobileMenuBtn: document.getElementById('mobile-menu-btn'),
+            sidebar: document.getElementById('sidebar'),
+            mobileOverlay: document.getElementById('mobile-overlay'),
+            closeSidebarBtn: document.getElementById('close-sidebar-btn'),
+        };
+        
+        // --- INICIALIZAÇÃO ---
+        onAuthStateChanged(auth, user => {
+            if (user) {
+                appState.currentUser = user;
+                if (!appState.isPlatformInitialized) {
+                    appState.isPlatformInitialized = true;
+                    initializePlatform();
+                }
+                
+                if (appState.reportsListenerUnsubscribe) appState.reportsListenerUnsubscribe();
+                appState.reportsListenerUnsubscribe = fetchAndDisplayReports();
+
+            } else {
+                if (appState.reportsListenerUnsubscribe) appState.reportsListenerUnsubscribe();
+                appState.reportsListenerUnsubscribe = null;
+                appState.currentUser = null;
+                signInAnonymously(auth).catch(error => {
+                    console.error("Erro no login anónimo:", error);
+                    showMessage("Erro ao conectar. Tente recarregar a página.", "error");
+                });
+            }
+        });
+
+        async function initializePlatform() {
+            try {
+                const hasSeenWelcome = localStorage.getItem('welcomeShown');
+                 if (!hasSeenWelcome) {
+                    dom.welcomeModal.classList.remove('hidden');
+                }
+            } catch (e) {
+                dom.welcomeModal.classList.remove('hidden');
+                console.warn("Não foi possível aceder ao localStorage:", e);
+            }
+            
+            try {
+                const userCoords = await getUserLocation();
+                initializeMap(userCoords);
+            } catch (error) {
+                console.warn("Não foi possível obter a localização do utilizador, usando padrão.", error);
+                initializeMap(DEFAULT_COORDS);
+            }
+            setupEventListeners();
+            createFilterButtons();
+            dom.loadingOverlay.classList.add('hidden');
+        }
+        
+        // --- LÓGICA DO MAPA ---
+        function initializeMap(coords) {
+            appState.map = L.map('map').setView(coords, 15);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            }).addTo(appState.map);
+
+            appState.heatmapLayer = L.heatLayer([], { radius: 25, maxZoom: 17, gradient: {0.4: 'blue', 0.65: 'lime', 1: 'red'} });
+
+            updateLocationName(coords);
+        }
+
+        function updateLocationName(coords) {
+             fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${coords[0]}&lon=${coords[1]}`)
+                .then(res => res.ok ? res.json() : Promise.reject('Falha na resposta da API'))
+                .then(data => {
+                    const { address } = data;
+                    if (!address) {
+                        dom.locationName.textContent = "Localização Desconhecida";
+                        return;
+                    }
+                    const parts = [
+                        address.suburb || address.village || address.quarter,
+                        address.city || address.town || address.municipality
+                    ].filter(Boolean);
+                    let locationString = parts.join(', ');
+                    if (address['ISO3166-2-lvl4']) {
+                        locationString += ` - ${address['ISO3166-2-lvl4'].replace('BR-', '')}`;
+                    }
+                    dom.locationName.textContent = locationString || "Localização Atual";
+                })
+                .catch(error => {
+                    console.error("Erro ao obter o nome do local:", error);
+                    dom.locationName.textContent = "Sorocaba - SP";
+                });
+        }
+        
+        // --- LÓGICA DE DADOS (FIRESTORE) ---
+        function fetchAndDisplayReports() {
+            const q = query(reportsCollection);
+            const unsubscribe = onSnapshot(q, (snapshot) => {
+                appState.allReportsData = [];
+                snapshot.forEach(doc => appState.allReportsData.push({ id: doc.id, ...doc.data() }));
+                renderReports(appState.allReportsData);
+            }, (error) => {
+                console.error("Erro no listener do Firestore:", error);
+                if (error.code === 'permission-denied') {
+                     showMessage("Sessão inválida. A recarregar...", "error");
+                     setTimeout(() => window.location.reload(), 2000);
+                }
+            });
+            return unsubscribe;
+        }
+
+        function renderReports(reports) {
+            dom.reportsListContainer.innerHTML = '';
+            Object.values(appState.currentMarkers).forEach(marker => appState.map.removeLayer(marker));
+            appState.currentMarkers = {};
+
+            if (reports.length === 0) {
+                dom.reportsListContainer.innerHTML = `<div class="text-center p-8 text-gray-500"><svg class="w-12 h-12 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>Nenhuma ocorrência registada. Seja o primeiro!</div>`;
+                return;
+            }
+
+            reports.forEach(report => {
+                addReportToList(report);
+                addReportToMap(report);
+            });
+            
+            applyCurrentFilter();
+        }
+
+        // --- RENDERIZAÇÃO E UI ---
+        function addReportToList(report) {
+            const template = document.getElementById('report-card-template');
+            const card = template.content.cloneNode(true).firstElementChild;
+            
+            const categoryInfo = CATEGORIES[report.category] || {};
+            
+            card.dataset.id = report.id;
+            card.dataset.category = report.category;
+
+            const iconContainer = card.querySelector('.report-icon');
+            iconContainer.style.backgroundColor = categoryInfo.color || '#6366f1';
+            iconContainer.firstElementChild.innerHTML = categoryInfo.icon || '';
+            
+            card.querySelector('.report-category').textContent = categoryInfo.label || 'Ocorrência';
+            card.querySelector('.report-description').textContent = report.description;
+            card.querySelector('.report-date').textContent = new Date(report.createdAt?.seconds * 1000).toLocaleDateString('pt-BR');
+            card.querySelector('.report-upvotes').textContent = report.upvotes || 0;
+
+            card.addEventListener('click', () => handleItemSelection(report.id));
+            dom.reportsListContainer.appendChild(card);
+        }
+
+        function addReportToMap(report) {
+            if (report.location) {
+                const icon = createCustomIcon(report.category);
+                const marker = L.marker([report.location.latitude, report.location.longitude], { icon, reportId: report.id });
+                marker.on('click', () => handleItemSelection(report.id));
+                appState.currentMarkers[report.id] = marker;
+            }
+        }
+        
+        async function showDetails(reportId) {
+            try {
+                const reportDoc = await getDoc(doc(db, reportsCollectionPath, reportId));
+                if (!reportDoc.exists()) { throw new Error("Ocorrência não encontrada."); }
+                
+                const report = reportDoc.data();
+                const detailsContent = document.getElementById('details-content');
+                const categoryInfo = CATEGORIES[report.category] || {};
+
+                detailsContent.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <h2 class="text-2xl font-bold text-gray-800 mb-4">${categoryInfo.label || 'Ocorrência'}</h2>
+                        <button onclick="document.getElementById('details-modal').classList.add('hidden')" class="text-gray-400 hover:text-gray-600 text-3xl leading-none">&times;</button>
+                    </div>
+                    ${report.photoURL ? `<img src="${report.photoURL}" alt="Foto da ocorrência" class="w-full rounded-lg mb-4 max-h-60 object-cover">` : ''}
+                    <p class="text-gray-700 mb-4">${report.description}</p>
+                    <div class="text-sm text-gray-500 border-t pt-4 space-y-2">
+                        <p><strong>Status:</strong> <span class="capitalize font-semibold text-blue-600">${report.status}</span></p>
+                        <p><strong>Data:</strong> ${new Date(report.createdAt.seconds * 1000).toLocaleString('pt-BR')}</p>
+                        <p><strong>Apoios:</strong> <span class="font-semibold text-blue-600">${report.upvotes || 0}</span></p>
+                    </div>
+                    <div class="mt-6">
+                        <button id="upvote-btn" data-id="${reportId}" class="w-full bg-green-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-green-700 transition-colors flex items-center justify-center shadow-md">
+                            Apoiar Ocorrência
+                        </button>
+                    </div>`;
+                
+                dom.detailsModal.classList.remove('hidden');
+                document.getElementById('upvote-btn').addEventListener('click', handleUpvote);
+            } catch (error) {
+                console.error("Erro ao buscar detalhes:", error);
+                showMessage("Não foi possível carregar os detalhes.", "error");
+            }
+        }
+        
+        // --- EVENTOS E INTERAÇÃO ---
+        function setupEventListeners() {
+            document.getElementById('close-welcome-btn').addEventListener('click', () => {
+                dom.welcomeModal.classList.add('hidden');
+                try {
+                    localStorage.setItem('welcomeShown', 'true');
+                } catch (e) {
+                    console.warn("Não foi possível salvar no localStorage:", e);
+                }
+            });
+            dom.viewMarkersBtn.addEventListener('click', () => setViewMode('markers'));
+            dom.viewHeatmapBtn.addEventListener('click', () => setViewMode('heatmap'));
+            document.getElementById('add-report-btn').addEventListener('click', startReportProcess);
+            document.getElementById('mobile-report-btn').addEventListener('click', startReportProcess);
+            document.getElementById('close-modal-btn').addEventListener('click', closeReportModal);
+            document.getElementById('cancel-modal-btn').addEventListener('click', closeReportModal);
+            document.getElementById('report-form').addEventListener('submit', handleFormSubmit);
+            document.getElementById('photo').addEventListener('change', handlePhotoPreview);
+            document.getElementById('cancel-location-btn').addEventListener('click', () => dom.locationPermissionModal.classList.add('hidden'));
+            document.getElementById('confirm-location-btn').addEventListener('click', handleLocationPermission);
+            document.getElementById('dashboard-btn').addEventListener('click', openDashboard);
+            document.getElementById('mobile-dashboard-btn').addEventListener('click', openDashboard);
+            document.getElementById('close-dashboard-btn').addEventListener('click', () => dom.dashboardModal.classList.add('hidden'));
+            document.getElementById('analyze-with-ai-btn').addEventListener('click', openAIAnalysis);
+            document.getElementById('close-ai-modal-btn').addEventListener('click', () => dom.aiAnalysisModal.classList.add('hidden'));
+            
+            // Menu e Manual
+            const menuBtnDesktop = document.getElementById('menu-btn');
+            const menuBtnMobile = document.getElementById('mobile-menu-options-btn');
+            menuBtnDesktop.addEventListener('click', (e) => {
+                e.stopPropagation();
+                dom.dropdownMenu.classList.toggle('hidden');
+            });
+             menuBtnMobile.addEventListener('click', (e) => {
+                e.stopPropagation();
+                dom.dropdownMenu.classList.toggle('hidden');
+            });
+            document.getElementById('manual-btn').addEventListener('click', () => {
+                dom.manualModal.classList.remove('hidden');
+                dom.dropdownMenu.classList.add('hidden');
+            });
+            document.getElementById('close-manual-btn').addEventListener('click', () => {
+                dom.manualModal.classList.add('hidden');
+            });
+
+            // Fechar dropdown ao clicar fora
+            window.addEventListener('click', (e) => {
+                if (!menuBtnDesktop.contains(e.target) && !menuBtnMobile.contains(e.target) && !dom.dropdownMenu.contains(e.target)) {
+                    dom.dropdownMenu.classList.add('hidden');
+                }
+            });
+
+            // Lógica do Painel Deslizante
+            dom.mobileMenuBtn.addEventListener('click', openSidebar);
+            dom.closeSidebarBtn.addEventListener('click', closeSidebar);
+            dom.mobileOverlay.addEventListener('click', closeSidebar);
+        }
+
+        function openSidebar() {
+            dom.sidebar.classList.remove('-translate-x-full');
+            dom.mobileOverlay.classList.remove('hidden');
+        }
+
+        function closeSidebar() {
+            dom.sidebar.classList.add('-translate-x-full');
+            dom.mobileOverlay.classList.add('hidden');
+        }
+        
+        function setViewMode(mode) {
+            if (appState.currentViewMode === mode) return;
+            appState.currentViewMode = mode;
+
+            const isMarkers = mode === 'markers';
+            dom.viewMarkersBtn.classList.toggle('bg-blue-600', isMarkers);
+            dom.viewMarkersBtn.classList.toggle('text-white', isMarkers);
+            dom.viewMarkersBtn.classList.toggle('text-gray-600', !isMarkers);
+            dom.viewMarkersBtn.classList.toggle('hover:bg-gray-200', !isMarkers);
+
+            dom.viewHeatmapBtn.classList.toggle('bg-blue-600', !isMarkers);
+            dom.viewHeatmapBtn.classList.toggle('text-white', !isMarkers);
+            dom.viewHeatmapBtn.classList.toggle('text-gray-600', isMarkers);
+            dom.viewHeatmapBtn.classList.toggle('hover:bg-gray-200', isMarkers);
+            
+            applyCurrentFilter(); 
+        }
+
+        function startReportProcess() {
+            dom.locationPermissionModal.classList.remove('hidden');
+        }
+        
+        async function handleLocationPermission() {
+            dom.locationPermissionModal.classList.add('hidden');
+            showMessage("A obter a sua localização...", "info");
+            try {
+                const location = await getUserLocation({ highAccuracy: true });
+                appState.pendingReportLocation = location;
+                appState.map.flyTo(location, 17);
+                dom.reportModal.classList.remove('hidden');
+            } catch (error) {
+                console.error("Erro ao obter localização para reporte:", error);
+                showMessage("Não foi possível obter a sua localização. Verifique as permissões.", "error");
+            }
+        }
+
+        async function handleFormSubmit(e) {
+            e.preventDefault();
+            if (!appState.pendingReportLocation) {
+                showMessage("Localização inválida.", "error");
+                return;
+            }
+
+            const btn = document.getElementById('submit-report-btn');
+            const btnText = document.getElementById('submit-btn-text');
+            const spinner = document.getElementById('submit-spinner');
+            
+            btn.disabled = true;
+            btnText.classList.add('hidden');
+            spinner.classList.remove('hidden');
+
+            try {
+                const photoURL = await uploadPhoto(e.target.photo.files[0]);
+                await addDoc(reportsCollection, {
+                    category: e.target.category.value,
+                    description: e.target.description.value,
+                    photoURL,
+                    location: { latitude: appState.pendingReportLocation[0], longitude: appState.pendingReportLocation[1] },
+                    status: 'aberto',
+                    createdAt: new Date(),
+                    upvotes: 0,
+                    userId: appState.currentUser.uid
+                });
+                showMessage("Ocorrência registada com sucesso!", "success");
+                closeReportModal();
+            } catch (error) {
+                console.error("Erro ao registar ocorrência:", error);
+                showMessage(error.message || "Erro ao registar.", "error");
+            } finally {
+                btn.disabled = false;
+                btnText.classList.remove('hidden');
+                spinner.classList.add('hidden');
+            }
+        }
+
+        function handleItemSelection(reportId) {
+            if (window.innerWidth < 768) { // md breakpoint
+                closeSidebar();
+            }
+
+            if (appState.currentViewMode === 'heatmap') {
+                setViewMode('markers');
+            }
+
+            setTimeout(() => {
+                const report = {
+                    card: document.querySelector(`.report-card[data-id="${reportId}"]`),
+                    marker: appState.currentMarkers[reportId]
+                };
+                document.querySelectorAll('.report-card').forEach(c => c.classList.remove('ring-2', 'ring-blue-500', 'shadow-xl'));
+                Object.values(appState.currentMarkers).forEach(m => m.setZIndexOffset(0));
+                
+                if (report.card) {
+                    report.card.classList.add('ring-2', 'ring-blue-500', 'shadow-xl');
+                    report.card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                if (report.marker) {
+                    report.marker.setZIndexOffset(1000);
+                    appState.map.flyTo(report.marker.getLatLng(), 17);
+                }
+                showDetails(reportId);
+            }, 300); // Atraso para permitir que o painel feche
+        }
+
+        async function handleUpvote(e) {
+            const reportId = e.target.dataset.id;
+            const reportRef = doc(db, reportsCollectionPath, reportId);
+            try {
+                await updateDoc(reportRef, { upvotes: increment(1) });
+                showMessage("Apoio registado!", "success");
+                dom.detailsModal.classList.add('hidden');
+            } catch (error) {
+                console.error("Erro ao registar apoio:", error);
+                showMessage("Não foi possível registar o seu apoio.", "error");
+            }
+        }
+        
+        // --- DASHBOARD ---
+        function openDashboard() {
+            dom.dashboardModal.classList.remove('hidden');
+            processAndRenderCharts();
+        }
+
+        function processAndRenderCharts() {
+            // Processa contagem por categoria
+            const categoryCounts = appState.allReportsData.reduce((acc, report) => {
+                acc[report.category] = (acc[report.category] || 0) + 1;
+                return acc;
+            }, {});
+
+            // Processa tendência dos últimos 30 dias
+            const thirtyDaysAgo = new Date();
+            thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+            const trendData = appState.allReportsData
+                .filter(r => r.createdAt.toDate() > thirtyDaysAgo)
+                .reduce((acc, report) => {
+                    const date = report.createdAt.toDate().toISOString().split('T')[0];
+                    acc[date] = (acc[date] || 0) + 1;
+                    return acc;
+                }, {});
+            
+            // Prepara dados para o gráfico de tendência
+            const trendLabels = [];
+            const trendCounts = [];
+            for (let i = 29; i >= 0; i--) {
+                const d = new Date();
+                d.setDate(d.getDate() - i);
+                const dateString = d.toISOString().split('T')[0];
+                trendLabels.push(d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }));
+                trendCounts.push(trendData[dateString] || 0);
+            }
+            
+            renderCategoryChart(categoryCounts);
+            renderTrendChart(trendLabels, trendCounts);
+        }
+        
+        function renderCategoryChart(data) {
+            const ctx = document.getElementById('categoryChart').getContext('2d');
+            if(appState.categoryChartInstance) appState.categoryChartInstance.destroy();
+            
+            const labels = Object.keys(data).map(key => CATEGORIES[key]?.label || 'Outros');
+            const counts = Object.values(data);
+            const backgroundColors = Object.keys(data).map(key => CATEGORIES[key]?.color || '#ccc');
+
+            appState.categoryChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Nº de Ocorrências',
+                        data: counts,
+                        backgroundColor: backgroundColors,
+                        borderColor: backgroundColors.map(c => c + 'B3'),
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        x: { beginAtZero: true, ticks: { precision: 0 } }
+                    }
+                }
+            });
+        }
+
+        function renderTrendChart(labels, counts) {
+             const ctx = document.getElementById('trendChart').getContext('2d');
+             if(appState.trendChartInstance) appState.trendChartInstance.destroy();
+
+             appState.trendChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Ocorrências por Dia',
+                        data: counts,
+                        fill: true,
+                        borderColor: 'rgb(59, 130, 246)',
+                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                        tension: 0.3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                     scales: {
+                        y: { beginAtZero: true, ticks: { precision: 0 } }
+                    }
+                }
+            });
+        }
+
+        // --- ANÁLISE COM IA (GEMINI) ---
+        function openAIAnalysis() {
+            const aiContent = document.getElementById('ai-content');
+            dom.aiAnalysisModal.classList.remove('hidden');
+            aiContent.innerHTML = `<div class="flex flex-col items-center justify-center h-full text-center">
+                <div class="ai-spinner"></div>
+                <p class="mt-4 font-semibold text-gray-600">A IA está a analisar os dados...</p>
+                <p class="text-sm text-gray-500">Isto pode demorar alguns segundos.</p>
+            </div>`;
+            performAIAnalysis();
+        }
+
+        async function performAIAnalysis() {
+            const aiContent = document.getElementById('ai-content');
+            if (appState.allReportsData.length === 0) {
+                aiContent.innerHTML = `<p class="text-center font-semibold text-gray-600">Não existem dados suficientes para realizar uma análise.</p>`;
+                return;
+            }
+
+            // 1. Preparar os dados para a IA
+            const simplifiedData = appState.allReportsData.map(r => ({
+                categoria: CATEGORIES[r.category]?.label || r.category,
+                data: r.createdAt.toDate().toLocaleDateString('pt-BR'),
+                dia_semana: r.createdAt.toDate().toLocaleDateString('pt-BR', { weekday: 'long' }),
+                apoios: r.upvotes || 0,
+            }));
+            
+            // 2. Criar os prompts
+            const systemPrompt = `Você é um especialista em análise de dados urbanos e segurança pública. Sua tarefa é analisar uma lista de ocorrências de um bairro e gerar um relatório conciso e acionável para os moradores. O relatório deve ser em português do Brasil. Foque em identificar: 1. A categoria de problema mais crítica (com mais ocorrências). 2. Qualquer tendência notável (aumento ou diminuição de problemas) nos últimos 30 dias. 3. Padrões de dias da semana, se houver dados suficientes. 4. Recomendações práticas e diretas para a comunidade com base nos dados. Seja direto e use uma linguagem clara. Formate a saída como HTML simples, usando títulos <h1>, <h2>, listas <ul><li> e <strong> para destaque. Não inclua \`\`\`html no início ou no fim.`;
+
+            const userQuery = `Analise os seguintes dados de ocorrências do bairro (data atual: ${new Date().toLocaleDateString('pt-BR')}):\n\n ${JSON.stringify(simplifiedData)}`;
+
+            // 3. Chamar a API Gemini
+            try {
+                const apiKey = ""; 
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: userQuery }] }],
+                    systemInstruction: { parts: [{ text: systemPrompt }] },
+                };
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API Error: ${response.statusText}`);
+                }
+
+                const result = await response.json();
+                const analysisText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+
+                if (analysisText) {
+                    aiContent.innerHTML = analysisText;
+                } else {
+                    throw new Error("A resposta da IA está vazia ou em formato inválido.");
+                }
+
+            } catch (error) {
+                console.error("Erro ao chamar a API Gemini:", error);
+                aiContent.innerHTML = `<div class="text-center text-red-600">
+                    <h3 class="font-bold">Erro na Análise</h3>
+                    <p class="text-sm">Não foi possível gerar o relatório. Por favor, tente novamente mais tarde.</p>
+                </div>`;
+            }
+        }
+
+        // --- FILTROS E VISUALIZAÇÃO ---
+        function createFilterButtons() {
+            dom.filtersContainer.innerHTML = `<button data-filter="all" class="filter-btn px-3 py-1 text-sm font-semibold rounded-full bg-blue-600 text-white transition-colors duration-200">Todos</button>`;
+            for (const key in CATEGORIES) {
+                dom.filtersContainer.innerHTML += `<button data-filter="${key}" class="filter-btn px-3 py-1 text-sm font-semibold rounded-full bg-gray-200 text-gray-700 hover:bg-gray-300 transition-colors duration-200">${CATEGORIES[key].label}</button>`;
+            }
+            document.querySelectorAll('.filter-btn').forEach(btn => btn.addEventListener('click', (e) => {
+                appState.activeFilter = e.target.dataset.filter;
+                document.querySelectorAll('.filter-btn').forEach(b => {
+                    b.classList.remove('bg-blue-600', 'text-white');
+                    b.classList.add('bg-gray-200', 'text-gray-700', 'hover:bg-gray-300');
+                });
+                e.target.classList.add('bg-blue-600', 'text-white');
+                e.target.classList.remove('bg-gray-200', 'text-gray-700', 'hover:bg-gray-300');
+                applyCurrentFilter();
+            }));
+        }
+
+        function applyCurrentFilter() {
+            // Esconde tudo primeiro
+            Object.values(appState.currentMarkers).forEach(marker => appState.map.removeLayer(marker));
+            if (appState.map.hasLayer(appState.heatmapLayer)) appState.map.removeLayer(appState.heatmapLayer);
+            document.querySelectorAll('.report-card').forEach(card => card.style.display = 'none');
+
+            const filteredReports = appState.activeFilter === 'all'
+                ? appState.allReportsData
+                : appState.allReportsData.filter(r => r.category === appState.activeFilter);
+
+            // Mostra items na lista
+            filteredReports.forEach(report => {
+                const card = dom.reportsListContainer.querySelector(`[data-id="${report.id}"]`);
+                if (card) card.style.display = 'block';
+            });
+
+            // Atualiza o mapa com base no modo de visualização
+            if (appState.currentViewMode === 'markers') {
+                filteredReports.forEach(report => {
+                    if (appState.currentMarkers[report.id]) appState.map.addLayer(appState.currentMarkers[report.id]);
+                });
+            } else { // heatmap
+                const heatPoints = filteredReports
+                    .filter(r => r.location)
+                    .map(r => [r.location.latitude, r.location.longitude, (r.upvotes || 0) + 1]); // Intensidade pode ser baseada nos apoios
+                appState.heatmapLayer.setLatLngs(heatPoints);
+                appState.map.addLayer(appState.heatmapLayer);
+            }
+        }
+        
+        // --- FUNÇÕES UTILITÁRIAS ---
+        function closeReportModal() {
+            dom.reportModal.classList.add('hidden');
+            document.getElementById('report-form').reset();
+            document.getElementById('photo-preview').classList.add('hidden');
+            appState.pendingReportLocation = null;
+        }
+
+        async function uploadPhoto(file) {
+            if (!file) return '';
+            const storageRef = ref(storage, `reports/${appId}/${Date.now()}_${file.name}`);
+            const snapshot = await uploadBytes(storageRef, file);
+            return await getDownloadURL(snapshot.ref);
+        }
+
+        function handlePhotoPreview(event) {
+            const preview = document.getElementById('photo-preview');
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = e => {
+                    preview.src = e.target.result;
+                    preview.classList.remove('hidden');
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function getUserLocation(options = {}) {
+            return new Promise((resolve, reject) => {
+                if (!navigator.geolocation) {
+                    return reject(new Error("A geolocalização não é suportada pelo seu navegador."));
+                }
+                navigator.geolocation.getCurrentPosition(
+                    pos => resolve([pos.coords.latitude, pos.coords.longitude]),
+                    err => reject(err),
+                    options
+                );
+            });
+        }
+        
+        function showMessage(text, type = 'success') {
+            const msgBox = document.getElementById('message-box');
+            document.getElementById('message-text').textContent = text;
+            msgBox.className = 'fixed top-5 right-5 text-white py-3 px-5 rounded-lg shadow-lg z-[3001]';
+            const colors = { success: 'bg-green-500', error: 'bg-red-500', info: 'bg-blue-500' };
+            msgBox.classList.add(colors[type] || 'bg-gray-500');
+            msgBox.classList.remove('hidden');
+            setTimeout(() => msgBox.classList.add('hidden'), 4000);
+        }
+
+        function createCustomIcon(category) {
+            const info = CATEGORIES[category] || {};
+            const iconHtml = `<div style="background-color: ${info.color || '#6366f1'};" class="w-8 h-8 rounded-full flex items-center justify-center shadow-lg border-2 border-white p-1.5">
+                <div class="w-full h-full text-white">${info.icon || ''}</div>
+            </div>`;
+            return L.divIcon({ html: iconHtml, className: 'custom-leaflet-icon', iconSize: [32, 32], iconAnchor: [16, 16] });
+        }
+    </script>
+</body>
+</html>
+
